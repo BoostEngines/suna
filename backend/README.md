@@ -43,3 +43,16 @@ npm run dev
 
 
 Access the main app via `http://localhost:3000`
+
+**Local sandbox mode (optional)**
+
+```
+# backend/.env 中设置
+SANDBOX_MODE=local
+
+# 启动本地浏览器沙箱容器
+cd core/sandbox/docker
+docker compose up -d
+```
+
+默认仍是 Daytona；仅当 `SANDBOX_MODE=local` 时，浏览器/Vision 工具会使用本地容器的 8004 端口。

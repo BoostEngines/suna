@@ -175,8 +175,11 @@ class BrowserAutomation {
     async navigate(req: express.Request, res: express.Response): Promise<void> {
         try {
             if (this.page && this.browserInitialized) {
-                const { url } = req.body;
+                const { url, waitMs } = req.body;
                 await this.page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
+                if (waitMs && typeof waitMs === "number" && waitMs > 0) {
+                    await this.page.waitForTimeout(waitMs);
+                }
                 const page_info = await this.get_stagehand_state();
                 const result: BrowserActionResult = {
                     success: true,
@@ -213,6 +216,10 @@ class BrowserAutomation {
     async screenshot(req: express.Request, res: express.Response): Promise<void> {
         try {
             if (this.page && this.browserInitialized) {
+                const { waitMs } = req.body;
+                if (waitMs && typeof waitMs === "number" && waitMs > 0) {
+                    await this.page.waitForTimeout(waitMs);
+                }
                 const page_info = await this.get_stagehand_state();
                 const result: BrowserActionResult = {
                     success: true,

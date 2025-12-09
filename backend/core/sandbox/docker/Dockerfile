@@ -1,5 +1,13 @@
 FROM python:3.11-slim-bookworm
 
+# Use Aliyun mirror only (remove other debian sources to avoid blocked endpoints)
+RUN rm -f /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources && \
+    printf '%s\n' \
+    "deb https://mirrors.aliyun.com/debian/ bookworm main contrib non-free" \
+    "deb https://mirrors.aliyun.com/debian/ bookworm-updates main contrib non-free" \
+    "deb https://mirrors.aliyun.com/debian-security bookworm-security main contrib non-free" \
+    > /etc/apt/sources.list
+
 # Install system dependencies
 RUN apt-get update && apt-get install -y \
     wget \
@@ -73,24 +81,19 @@ RUN apt-get update && apt-get install -y \
     tesseract-ocr-eng \
     && rm -rf /var/lib/apt/lists/*
 
-# Install Node.js and npm (primary package manager)
-RUN curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \
-    && apt-get install -y nodejs \
-    && npm install -g npm@latest
+# Install Node.js and npm (primary package manager) from Debian mirrors
+RUN apt-get update && apt-get install -y nodejs npm
 
 # Also install pnpm as optional package manager
-RUN corepack enable \
-    && corepack prepare pnpm@9.1.0 --activate
-
+RUN npm install -g pnpm@9.1.0
 # pnpm config and store dir for faster installs (if used)
-ENV PNPM_HOME=/root/.local/share/pnpm
-ENV PATH="$PNPM_HOME:$PATH"
 RUN pnpm config set store-dir /root/.pnpm-store
 
-# Install noVNC
-RUN git clone https://github.com/novnc/noVNC.git /opt/novnc \
-    && git clone https://github.com/novnc/websockify /opt/novnc/utils/websockify \
-    && ln -s /opt/novnc/vnc.html /opt/novnc/index.html
+# Install noVNC via apt (avoid git clone in restricted networks)
+RUN apt-get update && apt-get install -y novnc websockify \
+    && mkdir -p /opt/novnc/utils \
+    && ln -sf /usr/share/novnc/vnc.html /opt/novnc/index.html \
+    && ln -sf /usr/bin/websockify /opt/novnc/utils/websockify
 
 # Set platform for ARM64 compatibility
 ARG TARGETPLATFORM=linux/amd64

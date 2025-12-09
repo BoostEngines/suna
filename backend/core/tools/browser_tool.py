@@ -355,7 +355,7 @@ class BrowserTool(SandboxToolsBase):
     async def browser_navigate_to(self, url: str) -> ToolResult:
         """Navigate to a URL using Stagehand."""
         logger.debug(f"Browser navigating to: {url}")
-        return await self._execute_stagehand_api("navigate", {"url": url})
+        return await self._execute_stagehand_api("navigate", {"url": url, "waitMs": 5000})
     
     @openapi_schema({
         "type": "function",
@@ -445,4 +445,4 @@ class BrowserTool(SandboxToolsBase):
     async def browser_screenshot(self, name: str = "screenshot") -> ToolResult:
         """Take a screenshot using Stagehand."""
         logger.debug(f"Browser taking screenshot: {name}")
-        return await self._execute_stagehand_api("screenshot", {"name": name})
+        return await self._execute_stagehand_api("screenshot", {"name": name, "waitMs": 5000})

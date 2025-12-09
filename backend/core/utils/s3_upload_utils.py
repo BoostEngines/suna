@@ -8,6 +8,18 @@ from datetime import datetime
 from core.utils.logger import logger
 from core.services.supabase import DBConnection
 
+async def _ensure_bucket(client, bucket_name: str) -> None:
+    """Create bucket if it does not exist (idempotent best-effort)."""
+    try:
+        buckets = await client.storage.list_buckets()
+        if any(b.get("name") == bucket_name for b in buckets):
+            return
+        await client.storage.create_bucket(bucket_name, public=True)
+        logger.info(f"Created Supabase bucket '{bucket_name}'")
+    except Exception as e:
+        # Don't fail hard on ensure; upload will still raise if bucket truly missing
+        logger.warning(f"Could not ensure bucket '{bucket_name}': {e}")
+
 async def upload_base64_image(base64_data: str, bucket_name: str = "image-uploads") -> str:
     """Upload a base64 encoded image to Supabase storage and return the URL.
     
@@ -34,11 +46,25 @@ async def upload_base64_image(base64_data: str, bucket_name: str = "image-upload
         # Upload to Supabase storage
         db = DBConnection()
         client = await db.client
-        storage_response = await client.storage.from_(bucket_name).upload(
-            filename,
-            image_data,
-            {"content-type": "image/png"}
-        )
+        await _ensure_bucket(client, bucket_name)
+
+        try:
+            await client.storage.from_(bucket_name).upload(
+                filename,
+                image_data,
+                {"content-type": "image/png"}
+            )
+        except Exception as e:
+            # Retry once after ensure in case bucket was missing
+            if "Bucket not found" in str(e) or "404" in str(e):
+                await _ensure_bucket(client, bucket_name)
+                await client.storage.from_(bucket_name).upload(
+                    filename,
+                    image_data,
+                    {"content-type": "image/png"}
+                )
+            else:
+                raise
         
         # Get public URL
         public_url = await client.storage.from_(bucket_name).get_public_url(filename)

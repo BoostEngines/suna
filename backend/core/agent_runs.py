@@ -1,4 +1,5 @@
 import asyncio
+from redis.exceptions import ConnectionError as RedisConnectionError
 import json
 import traceback
 import uuid
@@ -1203,11 +1204,13 @@ async def stream_agent_run(
             pubsub = await redis.create_pubsub()
             await pubsub.subscribe(response_channel, control_channel)
             logger.debug(f"Subscribed to channels: {response_channel}, {control_channel}")
+            reconnect_attempts = 0
 
             # Queue to communicate between listeners and the main generator loop
             message_queue = asyncio.Queue()
 
             async def listen_messages():
+                nonlocal pubsub, reconnect_attempts
                 listener = pubsub.listen()
                 task = asyncio.create_task(listener.__anext__())
 
@@ -1229,6 +1232,29 @@ async def stream_agent_run(
                                     await message_queue.put({"type": "control", "data": data})
                                     return  # Stop listening on control signal
 
+                        except RedisConnectionError as conn_err:
+                            reconnect_attempts += 1
+                            if reconnect_attempts > 3:
+                                logger.warning(f"Redis pubsub connection lost for {agent_run_id}: {conn_err} (retries exceeded)")
+                                await message_queue.put({"type": "error", "data": "Redis connection lost"})
+                                return
+
+                            logger.warning(f"Redis pubsub connection lost for {agent_run_id}: {conn_err}. Reconnecting (attempt {reconnect_attempts})...")
+                            # Attempt to recreate pubsub and resubscribe
+                            try:
+                                try:
+                                    await pubsub.unsubscribe(response_channel, control_channel)
+                                except Exception:
+                                    pass
+                                await pubsub.close()
+                            except Exception:
+                                pass
+
+                            pubsub = await redis.create_pubsub()
+                            await pubsub.subscribe(response_channel, control_channel)
+                            listener = pubsub.listen()
+                            task = asyncio.create_task(listener.__anext__())
+                            break  # Continue outer while loop with new listener
                         except StopAsyncIteration:
                             logger.warning(f"Listener stopped for {agent_run_id}.")
                             await message_queue.put({"type": "error", "data": "Listener stopped unexpectedly"})
@@ -1320,13 +1346,22 @@ async def stream_agent_run(
                 logger.warning(f"Error during pubsub cleanup for {agent_run_id}: {e}")
 
             if listener_task:
-                listener_task.cancel()
-                try:
-                    await listener_task  # Reap inner tasks & swallow their errors
-                except asyncio.CancelledError:
-                    pass
-                except Exception as e:
-                    logger.debug(f"listener_task ended with: {e}")
+                if listener_task.done():
+                    # Retrieve exception to avoid "Task exception was never retrieved"
+                    try:
+                        listener_task.exception()
+                    except asyncio.CancelledError:
+                        pass
+                    except Exception as e:
+                        logger.debug(f"listener_task ended with: {e}")
+                else:
+                    listener_task.cancel()
+                    try:
+                        await listener_task  # Reap inner tasks & swallow their errors
+                    except asyncio.CancelledError:
+                        pass
+                    except Exception as e:
+                        logger.debug(f"listener_task ended with: {e}")
             # Wait briefly for tasks to cancel
             await asyncio.sleep(0.1)
             logger.debug(f"Streaming cleanup complete for agent run: {agent_run_id}")

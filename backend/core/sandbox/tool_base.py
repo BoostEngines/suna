@@ -33,6 +33,14 @@ class SandboxToolsBase(Tool):
         the metadata to the `projects` table so subsequent calls can reuse it.
         """
         if self._sandbox is None:
+            # Local sandbox mode: bypass DB bookkeeping and use the shared local container
+            if getattr(config, "SANDBOX_MODE", "daytona").lower() == "local":
+                self._sandbox = await get_or_start_sandbox("local")
+                self._sandbox_id = "local"
+                self._sandbox_pass = None
+                self._sandbox_url = "http://localhost"
+                return self._sandbox
+
             try:
                 # Get database client
                 client = await self.thread_manager.db.client

@@ -375,9 +375,12 @@ class Configuration:
     STRIPE_PRODUCT_ID_STAGING: Optional[str] = 'prod_SCgIj3G7yPOAWY'
     
     # Sandbox configuration
-    SANDBOX_IMAGE_NAME = "kortix/suna:0.1.3.25"
-    SANDBOX_SNAPSHOT_NAME = "kortix/suna:0.1.3.25"
+    SANDBOX_IMAGE_NAME = "daytonaio/sandbox:0.4.3"
+    SANDBOX_SNAPSHOT_NAME = "daytonaio/sandbox:0.4.3"
     SANDBOX_ENTRYPOINT = "/usr/bin/supervisord -n -c /etc/supervisor/conf.d/supervisord.conf"
+    SANDBOX_MODE: Optional[str] = "daytona"  # "daytona" (default) or "local"
+    LOCAL_SANDBOX_COMPOSE_FILE: Optional[str] = None  # Optional override path to docker compose
+    LOCAL_SANDBOX_SERVICE: Optional[str] = "kortix-suna"
     
     # Debug configuration
     # Set to True to save LLM API call inputs and stream outputs to debug_streams/ directory

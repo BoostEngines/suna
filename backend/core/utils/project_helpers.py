@@ -1,5 +1,6 @@
 """Project-related helper functions."""
 import json
+import os
 import traceback
 from core.services.supabase import DBConnection
 from core.services.llm import make_llm_api_call
@@ -23,7 +24,8 @@ async def generate_and_update_project_name(project_id: str, prompt: str):
         db_conn = DBConnection()
         client = await db_conn.client
 
-        model_name = "openai/gpt-5-nano-2025-08-07"
+        # Default to an OpenAI-compatible model (works with DeepSeek when OPENAI_API_BASE is set)
+        model_name = os.getenv("PROJECT_NAMING_MODEL", "openai-compatible/deepseek-chat")
         
         # Use pre-loaded Lucide React icons
         relevant_icons = RELEVANT_ICONS
@@ -110,4 +112,3 @@ async def generate_and_update_project_name(project_id: str, prompt: str):
     finally:
         # No need to disconnect DBConnection singleton instance here
         logger.debug(f"Finished background naming and icon selection task for project: {project_id}")
-
