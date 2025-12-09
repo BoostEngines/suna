@@ -125,7 +125,8 @@ export const ChatInput = React.memo(React.forwardRef<ChatInputRef, ChatInputProp
   const hasText = !!(value && value.trim());
   const hasAttachments = attachments.length > 0;
   const hasContent = hasText || hasAttachments;
-  const isDisabled = isSendingMessage || isAgentRunning || isTranscribing;
+  // Allow input to be editable during streaming - only disable when sending or transcribing
+  const isDisabled = isSendingMessage || isTranscribing;
 
   // Get quick action icon
   const QuickActionIcon = selectedQuickAction ? QUICK_ACTION_ICONS[selectedQuickAction] : null;
@@ -262,13 +263,25 @@ export const ChatInput = React.memo(React.forwardRef<ChatInputRef, ChatInputProp
   }, [value, isAuthenticated, onSendMessage, agent]);
 
   // Handle sending audio
-  const handleSendAudioMessage = React.useCallback(() => {
+  const handleSendAudioMessage = React.useCallback(async () => {
     if (!isAuthenticated) {
       console.warn('⚠️ User not authenticated - cannot send audio');
       onCancelRecording?.();
       return;
     }
-    onSendAudio?.();
+
+    if (!onSendAudio) {
+      console.error('❌ onSendAudio handler is not provided');
+      return;
+    }
+
+    try {
+      console.log('📤 ChatInput: Calling onSendAudio handler');
+      await onSendAudio();
+      console.log('✅ ChatInput: onSendAudio completed successfully');
+    } catch (error) {
+      console.error('❌ ChatInput: Error in onSendAudio:', error);
+    }
   }, [isAuthenticated, onCancelRecording, onSendAudio]);
 
   // Main button press handler
@@ -321,7 +334,7 @@ export const ChatInput = React.memo(React.forwardRef<ChatInputRef, ChatInputProp
 
   // Determine button icon
   const ButtonIcon = React.useMemo(() => {
-    if (isAgentRunning) return Square;
+    if (isAgentRunning) return StopIcon;
     if (hasContent) return CornerDownLeft;
     return AudioLines;
   }, [isAgentRunning, hasContent]);
@@ -476,7 +489,7 @@ interface NormalModeProps {
   isSendingMessage: boolean;
   isTranscribing: boolean;
   isAgentRunning: boolean;
-  ButtonIcon: typeof Square | typeof CornerDownLeft | typeof AudioLines;
+  ButtonIcon: React.ComponentType<any>;
   buttonIconSize: number;
   buttonIconClass: string;
   isAuthenticated: boolean;
@@ -572,9 +585,9 @@ const NormalMode = React.memo(({
       </View>
 
       <View className="flex-row items-center gap-2">
-        <AgentSelector 
-          onPress={onAgentPress} 
-          compact={false} 
+        <AgentSelector
+          onPress={onAgentPress}
+          compact={false}
         />
 
         <AnimatedPressable
@@ -590,7 +603,11 @@ const NormalMode = React.memo(({
               <Icon as={Loader2} size={16} className="text-primary-foreground" strokeWidth={2} />
             </AnimatedView>
           ) : (
-            <Icon as={ButtonIcon} size={buttonIconSize} className={buttonIconClass} strokeWidth={2} />
+            ButtonIcon === StopIcon ? (
+              <StopIcon size={buttonIconSize} className={buttonIconClass} />
+            ) : (
+              <Icon as={ButtonIcon as any} size={buttonIconSize} className={buttonIconClass} strokeWidth={2} />
+            )
           )}
         </AnimatedPressable>
       </View>

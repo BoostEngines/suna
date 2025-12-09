@@ -29,7 +29,8 @@ import {
   Presentation,
   Settings,
   type LucideIcon,
-  ImageIcon
+  ImageIcon,
+  ListTodo
 } from 'lucide-react-native';
 
 export interface ToolMetadata {
@@ -246,16 +247,23 @@ export const toolMetadataMap: Record<string, ToolMetadata> = {
   // Command Tools
   'execute-command': {
     icon: Terminal,
-    iconColor: 'text-foreground',
-    iconBgColor: 'bg-muted',
+    iconColor: 'text-primary',
+    iconBgColor: 'bg-primary/10',
     subtitle: 'Execute Command',
     defaultTitle: 'Command Output',
     getTitle: (args) => args?.command || 'Command Output',
   },
+  'list-commands': {
+    icon: Terminal,
+    iconColor: 'text-primary',
+    iconBgColor: 'bg-primary/10',
+    subtitle: 'List Commands',
+    defaultTitle: 'Running Commands',
+  },
   'check-command-output': {
     icon: Terminal,
-    iconColor: 'text-foreground',
-    iconBgColor: 'bg-muted',
+    iconColor: 'text-primary',
+    iconBgColor: 'bg-primary/10',
     subtitle: 'Check Output',
     defaultTitle: 'Command Status',
   },
@@ -269,35 +277,35 @@ export const toolMetadataMap: Record<string, ToolMetadata> = {
 
   // Task Management
   'create-tasks': {
-    icon: CheckSquare,
+    icon: ListTodo,
     iconColor: 'text-green-600',
     iconBgColor: 'bg-green-50',
     subtitle: 'Task Management',
     defaultTitle: 'Tasks Created',
   },
   'update-tasks': {
-    icon: CheckSquare,
+    icon: ListTodo,
     iconColor: 'text-blue-600',
     iconBgColor: 'bg-blue-50',
     subtitle: 'Task Management',
     defaultTitle: 'Tasks Updated',
   },
   'view-tasks': {
-    icon: CheckSquare,
-    iconColor: 'text-foreground',
-    iconBgColor: 'bg-muted',
+    icon: ListTodo,
+    iconColor: 'text-primary',
+    iconBgColor: 'bg-primary/10',
     subtitle: 'Task Management',
     defaultTitle: 'Task List',
   },
   'delete-tasks': {
-    icon: CheckSquare,
+    icon: ListTodo,
     iconColor: 'text-red-600',
     iconBgColor: 'bg-red-50',
     subtitle: 'Task Management',
     defaultTitle: 'Tasks Deleted',
   },
   'clear-all': {
-    icon: CheckSquare,
+    icon: ListTodo,
     iconColor: 'text-red-600',
     iconBgColor: 'bg-red-50',
     subtitle: 'Task Management',
@@ -537,8 +545,8 @@ export const toolMetadataMap: Record<string, ToolMetadata> = {
   },
   'list-calls': {
     icon: Phone,
-    iconColor: 'text-foreground',
-    iconBgColor: 'bg-muted',
+    iconColor: 'text-primary',
+    iconBgColor: 'bg-primary/10',
     subtitle: 'Phone Call',
     defaultTitle: 'Call History',
   },
@@ -698,6 +706,23 @@ export const toolMetadataMap: Record<string, ToolMetadata> = {
     subtitle: 'Presentation',
     defaultTitle: 'Slide Validated',
   },
+  'export_presentation': {
+    icon: Presentation,
+    iconColor: 'text-blue-600',
+    iconBgColor: 'bg-blue-50',
+    subtitle: 'Export',
+    defaultTitle: 'Exported Presentation',
+    getTitle: (args) => args?.presentation_name ? `Exported ${args.presentation_name}` : 'Exported Presentation',
+  },
+  'export-presentation': {
+    icon: Presentation,
+    iconColor: 'text-blue-600',
+    iconBgColor: 'bg-blue-50',
+    subtitle: 'Export',
+    defaultTitle: 'Exported Presentation',
+    getTitle: (args) => args?.presentation_name ? `Exported ${args.presentation_name}` : 'Exported Presentation',
+  },
+  // Legacy support for old tool names (backward compatibility)
   'export-to-pdf': {
     icon: FileText,
     iconColor: 'text-blue-600',
@@ -706,7 +731,23 @@ export const toolMetadataMap: Record<string, ToolMetadata> = {
     defaultTitle: 'Exported to PDF',
     getTitle: (args) => args?.presentation_name ? `${args.presentation_name}.pdf` : 'Exported to PDF',
   },
+  'export_to_pdf': {
+    icon: FileText,
+    iconColor: 'text-blue-600',
+    iconBgColor: 'bg-blue-50',
+    subtitle: 'Export',
+    defaultTitle: 'Exported to PDF',
+    getTitle: (args) => args?.presentation_name ? `${args.presentation_name}.pdf` : 'Exported to PDF',
+  },
   'export-to-pptx': {
+    icon: Presentation,
+    iconColor: 'text-blue-600',
+    iconBgColor: 'bg-blue-50',
+    subtitle: 'Export',
+    defaultTitle: 'Exported to PPTX',
+    getTitle: (args) => args?.presentation_name ? `${args.presentation_name}.pptx` : 'Exported to PPTX',
+  },
+  'export_to_pptx': {
     icon: Presentation,
     iconColor: 'text-blue-600',
     iconBgColor: 'bg-blue-50',
@@ -728,8 +769,8 @@ export function getToolMetadata(toolName: string, args?: any): ToolMetadata & { 
     // Generic fallback
     return {
       icon: FileText,
-      iconColor: 'text-foreground',
-      iconBgColor: 'bg-muted',
+      iconColor: 'text-primary',
+      iconBgColor: 'bg-primary/10',
       subtitle: 'Tool',
       defaultTitle: toolName,
       title: toolName,

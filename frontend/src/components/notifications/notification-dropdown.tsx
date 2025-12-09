@@ -8,7 +8,7 @@ import { Button } from '../ui/button';
 import { useTheme } from 'next-themes';
 import { Badge } from '../ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '../ui/avatar';
-import { Markdown } from '../ui/markdown';
+import { UnifiedMarkdown } from '@/components/markdown';
 
 type ChannelType = 'in_app' | 'email' | 'sms' | 'push' | 'chat';
 
@@ -127,7 +127,7 @@ const NotificationItem = (notification: Notification) => {
      <div onClick={handleClick} className='p-2 flex items-center justify-center'>
          <div
          className={`
-             relative px-4 py-3 rounded-xl transition-all cursor-pointer group
+             relative px-4 py-3 rounded-xl w-full transition-all cursor-pointer group
              ${notification.isRead ? 'bg-card' : 'bg-muted/30'}
              hover:bg-accent/50
          `}
@@ -164,11 +164,10 @@ const NotificationItem = (notification: Notification) => {
                         {notification.subject}
                     </h4>
                 )}
-                <Markdown
+                <UnifiedMarkdown
+                    content={notification.body}
                     className={`text-xs text-muted-foreground line-clamp-2 ${notification.isRead ? 'text-muted-foreground font-normal' : 'text-foreground font-medium'}`}
-                >
-                    {notification.body}
-                </Markdown>
+                />
                 </div>
                 
                 {!notification.isRead && (
@@ -244,7 +243,11 @@ const NotificationItem = (notification: Notification) => {
 export function NotificationDropdown() {
   const { user } = useAuth();
   const applicationIdentifier = process.env.NEXT_PUBLIC_NOVU_APP_IDENTIFIER;
-  
+
+  if (!user?.id || !applicationIdentifier) {
+    return null;
+  }
+
   const appearance = {
     variables: {
       colorBackground: 'var(--card)',
