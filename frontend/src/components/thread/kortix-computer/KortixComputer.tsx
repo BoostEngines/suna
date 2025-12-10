@@ -590,6 +590,10 @@ export const KortixComputer = memo(function KortixComputer({
   const isMobile = useIsMobile();
   const { isOpen: isDocumentModalOpen } = useDocumentModalStore();
   const sandbox = project?.sandbox;
+  const vncUrl = useMemo(() => {
+    if (!sandbox?.vnc_preview || !sandbox?.pass) return null;
+    return `${sandbox.vnc_preview}/vnc_lite.html?password=${sandbox.pass}&autoconnect=true&scale=local`;
+  }, [sandbox?.vnc_preview, sandbox?.pass]);
 
   // Kortix Computer Store
   const { 
@@ -1059,7 +1063,11 @@ export const KortixComputer = memo(function KortixComputer({
     if (persistentVncIframe) {
       return (
         <div className="h-full flex flex-col overflow-hidden">
-          <BrowserHeader isConnected={true} onRefresh={handleVncRefresh} />
+          <BrowserHeader 
+            isConnected={true} 
+            onRefresh={handleVncRefresh} 
+            manualControlUrl={vncUrl}
+          />
           <div className="flex-1 overflow-hidden grid items-center">
             {persistentVncIframe}
           </div>
@@ -1244,4 +1252,3 @@ export const KortixComputer = memo(function KortixComputer({
     </motion.div>
   );
 });
-

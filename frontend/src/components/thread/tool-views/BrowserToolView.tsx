@@ -30,9 +30,10 @@ interface BrowserHeaderProps {
   isConnected: boolean;
   onRefresh?: () => void;
   viewToggle?: React.ReactNode;
+  manualControlUrl?: string | null;
 }
 
-export const BrowserHeader: React.FC<BrowserHeaderProps> = ({ isConnected, onRefresh, viewToggle }) => {
+export const BrowserHeader: React.FC<BrowserHeaderProps> = ({ isConnected, onRefresh, viewToggle, manualControlUrl }) => {
   return (
     <KortixComputerHeader
       icon={Globe}
@@ -44,6 +45,18 @@ export const BrowserHeader: React.FC<BrowserHeaderProps> = ({ isConnected, onRef
             <span className="sm:inline">Live Preview</span>
           </Badge>
           {viewToggle}
+          {manualControlUrl && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => window.open(manualControlUrl, '_blank', 'noopener,noreferrer')}
+              className="h-7 px-2 rounded-xl"
+              title="Open the sandbox browser in a full tab for manual login or captcha steps"
+            >
+              <ExternalLink className="h-3.5 w-3.5 mr-1" />
+              <span className="hidden sm:inline">Manual control</span>
+            </Button>
+          )}
           {isConnected && onRefresh && (
             <Button
               variant="ghost"
@@ -133,7 +146,24 @@ export function BrowserToolView({
   let result: Record<string, any> | null = null;
 
   if (toolResult?.output) {
-    const output = toolResult.output;
+    let output = toolResult.output as any;
+    // Tool results are often JSON-stringified; try to parse for richer fields (image_url/message_id)
+    if (typeof output === 'string') {
+      const parsed = safeJsonParse<Record<string, any>>(output, null);
+      if (parsed && typeof parsed === 'object') {
+        output = parsed;
+      } else {
+        // Fallback: try to regex-extract image_url/message_id from repr-like strings
+        const urlMatch = output.match(/image_url['\"]?: ['\"]([^'\"\\s]+)['\"]/);
+        const messageIdMatch = output.match(/message_id['\"]?: ['\"]([0-9a-fA-F-]+)['\"]/);
+        if (urlMatch) {
+          output = { image_url: urlMatch[1], message: output };
+          if (messageIdMatch) {
+            (output as any).message_id = messageIdMatch[1];
+          }
+        }
+      }
+    }
     
     if (typeof output === 'object' && output !== null) {
       // Extract screenshot URL and message ID from output

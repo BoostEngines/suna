@@ -318,7 +318,7 @@ export function useThreadToolCalls(
 
       // Process each tool call from metadata
       setToolCalls((prev) => {
-        let updated = [...prev];
+        const updated = [...prev];
         
         // Update or add each tool call from metadata
         filteredToolCalls.forEach((metadataToolCall) => {

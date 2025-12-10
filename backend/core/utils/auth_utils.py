@@ -1,14 +1,32 @@
 import hmac
+import os
 import sentry
 from fastapi import HTTPException, Request, Header
+from functools import lru_cache
 from typing import Optional
 import jwt
-from jwt.exceptions import PyJWTError
+from jwt import PyJWKClient
+from jwt.exceptions import PyJWTError, PyJWKClientError
 from core.utils.logger import structlog
-from core.utils.config import config
+from core.utils.config import config, EnvMode
 from core.services.supabase import DBConnection
 from core.services import redis
 from core.utils.logger import logger, structlog
+from uuid import UUID
+
+LOCAL_DEV_USER_ID = os.getenv("LOCAL_DEV_USER_ID", "00000000-0000-0000-0000-000000000001")
+# Optional toggle: only when explicitly enabled will local auth bypass be used
+ALLOW_LOCAL_AUTH_BYPASS = os.getenv("ALLOW_LOCAL_AUTH_BYPASS", "false").lower() in ("1", "true", "yes")
+
+
+@lru_cache(maxsize=4)
+def _get_jwks_client(jwks_url: str, api_key: Optional[str]) -> PyJWKClient:
+    """
+    Lazily create and cache a JWKS client for Supabase ES256 keys.
+    Some deployments may require an apikey header to access /auth/v1/jwks.
+    """
+    headers = {"apikey": api_key} if api_key else None
+    return PyJWKClient(jwks_url, headers=headers)
 
 
 def _constant_time_compare(a: str, b: str) -> bool:
@@ -41,33 +59,98 @@ async def verify_admin_api_key(x_admin_api_key: Optional[str] = Header(None)):
 
 def _decode_jwt_with_verification(token: str) -> dict:
     """
-    Decode and verify JWT token using Supabase JWT secret.
+    Decode and verify JWT token using Supabase signing keys.
     
-    This function properly validates the JWT signature to prevent token forgery.
+    Supports ES256 (current Supabase default) via JWKS and falls back to HS256/HS512
+    when legacy shared secrets are still in use.
     """
     jwt_secret = config.SUPABASE_JWT_SECRET
-    
-    if not jwt_secret:
-        logger.error("SUPABASE_JWT_SECRET is not configured - JWT verification disabled!")
+    jwks_url = getattr(config, "SUPABASE_JWKS_URL", None)
+    options = {
+        "verify_signature": True,
+        "verify_exp": True,
+        "verify_aud": False,  # Supabase doesn't always set audience
+        "verify_iss": False,  # Issuer varies by project
+    }
+
+    try:
+        header = jwt.get_unverified_header(token)
+        alg = (header.get("alg") or "").upper()
+    except PyJWTError as e:
+        logger.warning(f"JWT header parse error: {str(e)}")
         raise HTTPException(
-            status_code=500,
-            detail="Server authentication configuration error"
+            status_code=401,
+            detail="Invalid token",
+            headers={"WWW-Authenticate": "Bearer"}
+        )
+    except Exception as e:
+        logger.warning(f"Unexpected JWT header error: {str(e)}")
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid token",
+            headers={"WWW-Authenticate": "Bearer"}
         )
     
     try:
-        # Verify signature with the Supabase JWT secret
-        # Supabase uses HS256 algorithm by default
+        if alg.startswith("HS"):
+            if not jwt_secret:
+                logger.error("SUPABASE_JWT_SECRET is not configured - JWT verification disabled!")
+                raise HTTPException(
+                    status_code=500,
+                    detail="Server authentication configuration error"
+                )
+
+            allowed_algorithms = ["HS256", "HS512"]
+            return jwt.decode(
+                token,
+                jwt_secret,
+                algorithms=allowed_algorithms,
+                options=options
+            )
+
+        # Default to Supabase's ES256/RS256 JWKS-based verification
+        if not jwks_url:
+            logger.error("SUPABASE_JWKS_URL is not configured - JWT verification disabled!")
+            raise HTTPException(
+                status_code=500,
+                detail="Server authentication configuration error"
+            )
+
+        jwks_api_key = getattr(config, "SUPABASE_ANON_KEY", None) or getattr(config, "SUPABASE_SERVICE_ROLE_KEY", None)
+
+        candidate_urls = [jwks_url]
+        if ".well-known" not in jwks_url:
+            base = jwks_url.rstrip("/")
+            if base.endswith("/jwks"):
+                base = base.rsplit("/", 1)[0]
+            candidate_urls.append(f"{base}/.well-known/jwks.json")
+
+        signing_key = None
+        last_error = None
+        for url in candidate_urls:
+            try:
+                jwks_client = _get_jwks_client(url, jwks_api_key)
+                signing_key = jwks_client.get_signing_key_from_jwt(token)
+                jwks_url = url  # note: used below in log messages if needed
+                break
+            except PyJWKClientError as e:
+                last_error = e
+                continue
+
+        if not signing_key:
+            raise last_error or HTTPException(
+                status_code=401,
+                detail="Invalid token",
+                headers={"WWW-Authenticate": "Bearer"}
+            )
+
         return jwt.decode(
             token,
-            jwt_secret,
-            algorithms=["HS256"],
-            options={
-                "verify_signature": True,
-                "verify_exp": True,
-                "verify_aud": False,  # Supabase doesn't always set audience
-                "verify_iss": False,  # Issuer varies by project
-            }
+            signing_key.key,
+            algorithms=["ES256", "RS256"],
+            options=options
         )
+
     except jwt.ExpiredSignatureError:
         raise HTTPException(
             status_code=401,
@@ -79,6 +162,13 @@ def _decode_jwt_with_verification(token: str) -> dict:
         raise HTTPException(
             status_code=401,
             detail="Invalid token signature",
+            headers={"WWW-Authenticate": "Bearer"}
+        )
+    except PyJWKClientError as e:
+        logger.warning(f"JWKS fetch/signing key error: {str(e)}")
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid token",
             headers={"WWW-Authenticate": "Bearer"}
         )
     except PyJWTError as e:
@@ -151,6 +241,14 @@ async def _get_user_id_from_account_cached(account_id: str) -> Optional[str]:
 
 async def verify_and_get_user_id_from_jwt(request: Request) -> str:
     x_api_key = request.headers.get('x-api-key')
+
+    # Local dev bypass: only if explicitly enabled via ALLOW_LOCAL_AUTH_BYPASS
+    if config.ENV_MODE == EnvMode.LOCAL and ALLOW_LOCAL_AUTH_BYPASS and not x_api_key:
+        auth_header = request.headers.get('Authorization')
+        if not auth_header:
+            fallback_user = str(UUID(LOCAL_DEV_USER_ID))
+            logger.debug(f"🔓 Local auth bypass enabled, using fallback user {fallback_user}")
+            return fallback_user
 
     if x_api_key:
         try:
@@ -267,6 +365,14 @@ async def get_user_id_from_stream_auth(
     logger.debug(f"🔐 get_user_id_from_stream_auth called - has_token: {bool(token)}")
     
     try:
+        # Local dev bypass for streaming routes (only if explicitly enabled)
+        if config.ENV_MODE == EnvMode.LOCAL and ALLOW_LOCAL_AUTH_BYPASS and not token:
+            auth_header = request.headers.get('Authorization')
+            if not auth_header:
+                fallback_user = str(UUID(LOCAL_DEV_USER_ID))
+                logger.debug(f"🔓 Local stream auth bypass, using fallback user {fallback_user}")
+                return fallback_user
+
         # Try JWT header first
         try:
             user_id = await verify_and_get_user_id_from_jwt(request)

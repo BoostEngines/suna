@@ -269,7 +269,7 @@ export function usePlaybackController({
                             textToStream = metadata?.text_content || '';
                         } catch (e) {
                             // Fallback to parsing content for legacy messages
-                            let content = currentMessage.content;
+                            const content = currentMessage.content;
                             if (typeof content === 'string') {
                                 try {
                                     const parsed = JSON.parse(content);

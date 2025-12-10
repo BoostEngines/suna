@@ -119,7 +119,7 @@ function ThreadBrowser({ categoryFilter, onClearCategory }: ThreadBrowserProps) 
 
   const handleFilterChange = (filter: string) => {
     setMessageFilter(filter);
-    let newParams = { ...params, page: 1 };
+    const newParams = { ...params, page: 1 };
     
     switch (filter) {
       case '1':

@@ -93,7 +93,14 @@ RUN pnpm config set store-dir /root/.pnpm-store
 RUN apt-get update && apt-get install -y novnc websockify \
     && mkdir -p /opt/novnc/utils \
     && ln -sf /usr/share/novnc/vnc.html /opt/novnc/index.html \
-    && ln -sf /usr/bin/websockify /opt/novnc/utils/websockify
+    && ln -sf /usr/bin/websockify /opt/novnc/utils/websockify \
+    && ln -sf /usr/share/novnc/utils/novnc_proxy /opt/novnc/utils/novnc_proxy \
+    && ln -sf /usr/share/novnc/vnc.html /opt/novnc/vnc.html \
+    && ln -sf /usr/share/novnc/vnc_lite.html /opt/novnc/vnc_lite.html \
+    && ln -sf /usr/share/novnc/app /opt/novnc/app \
+    && ln -sf /usr/share/novnc/core /opt/novnc/core \
+    && ln -sf /usr/share/novnc/include /opt/novnc/include \
+    && ln -sf /usr/share/novnc/vendor /opt/novnc/vendor
 
 # Set platform for ARM64 compatibility
 ARG TARGETPLATFORM=linux/amd64

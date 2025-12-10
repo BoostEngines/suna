@@ -3,13 +3,31 @@ from .ai_models import Model, ModelProvider, ModelCapability, ModelPricing, Mode
 from core.utils.config import config, EnvMode
 from core.utils.logger import logger
 
+USE_BEDROCK = bool(getattr(config, "AWS_BEARER_TOKEN_BEDROCK", None))
+USE_OPENAI_COMPAT = bool(getattr(config, "OPENAI_COMPATIBLE_API_KEY", None) and getattr(config, "OPENAI_COMPATIBLE_API_BASE", None))
+
 # SHOULD_USE_ANTHROPIC = False
 # CRITICAL: Production and Staging must ALWAYS use Bedrock, never Anthropic API directly
 SHOULD_USE_ANTHROPIC = config.ENV_MODE == EnvMode.LOCAL and bool(config.ANTHROPIC_API_KEY)
 
-# Actual model IDs for LiteLLM
-_BASIC_MODEL_ID = "anthropic/claude-haiku-4-5-20251001" if SHOULD_USE_ANTHROPIC else "bedrock/converse/arn:aws:bedrock:us-west-2:935064898258:application-inference-profile/heol2zyy5v48"
-_POWER_MODEL_ID = "anthropic/claude-sonnet-4-5-20250929" if SHOULD_USE_ANTHROPIC else "bedrock/converse/arn:aws:bedrock:us-west-2:935064898258:application-inference-profile/few7z4l830xh"
+# Choose default model provider/IDs based on available creds.
+if SHOULD_USE_ANTHROPIC:
+    DEFAULT_PROVIDER = ModelProvider.ANTHROPIC
+    _BASIC_MODEL_ID = "anthropic/claude-haiku-4-5-20251001"
+    _POWER_MODEL_ID = "anthropic/claude-sonnet-4-5-20250929"
+elif USE_BEDROCK:
+    DEFAULT_PROVIDER = ModelProvider.BEDROCK
+    _BASIC_MODEL_ID = "bedrock/converse/arn:aws:bedrock:us-west-2:935064898258:application-inference-profile/heol2zyy5v48"
+    _POWER_MODEL_ID = "bedrock/converse/arn:aws:bedrock:us-west-2:935064898258:application-inference-profile/few7z4l830xh"
+elif USE_OPENAI_COMPAT:
+    DEFAULT_PROVIDER = ModelProvider.OPENAI
+    _BASIC_MODEL_ID = "openai-compatible/deepseek-chat"
+    _POWER_MODEL_ID = "openai-compatible/deepseek-reasoner"
+else:
+    # Last resort: generic OpenAI ID (requires OPENAI_API_KEY)
+    DEFAULT_PROVIDER = ModelProvider.OPENAI
+    _BASIC_MODEL_ID = "gpt-4o-mini"
+    _POWER_MODEL_ID = "gpt-4o"
 
 # Default model IDs (these are aliases that resolve to actual IDs)
 FREE_MODEL_ID = "kortix/basic"
@@ -32,7 +50,7 @@ class ModelRegistry:
         self.register(Model(
             id="kortix/basic",
             name="Kortix Basic",
-            provider=ModelProvider.ANTHROPIC,
+            provider=DEFAULT_PROVIDER,
             aliases=["kortix-basic", "Kortix Basic"],
             context_window=200_000,
             capabilities=[
@@ -52,9 +70,10 @@ class ModelRegistry:
             recommended=True,
             enabled=True,
             config=ModelConfig(
+                api_base=config.OPENAI_COMPATIBLE_API_BASE if DEFAULT_PROVIDER == ModelProvider.OPENAI else None,
                 extra_headers={
                     "anthropic-beta": "fine-grained-tool-streaming-2025-05-14,token-efficient-tools-2025-02-19" 
-                },
+                } if DEFAULT_PROVIDER == ModelProvider.ANTHROPIC else None,
             )
         ))
         
@@ -62,7 +81,7 @@ class ModelRegistry:
         self.register(Model(
             id="kortix/power",
             name="Kortix POWER Mode",
-            provider=ModelProvider.ANTHROPIC,
+            provider=DEFAULT_PROVIDER,
             aliases=["kortix-power", "Kortix POWER Mode", "Kortix Power"],
             context_window=1_000_000,
             capabilities=[
@@ -83,9 +102,10 @@ class ModelRegistry:
             recommended=True,
             enabled=True,
             config=ModelConfig(
+                api_base=config.OPENAI_COMPATIBLE_API_BASE if DEFAULT_PROVIDER == ModelProvider.OPENAI else None,
                 extra_headers={
                     "anthropic-beta": "context-1m-2025-08-07,fine-grained-tool-streaming-2025-05-14,token-efficient-tools-2025-02-19" 
-                },
+                } if DEFAULT_PROVIDER == ModelProvider.ANTHROPIC else None,
             )
         ))
 

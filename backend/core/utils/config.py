@@ -339,7 +339,8 @@ class Configuration:
     SUPABASE_URL: str
     SUPABASE_ANON_KEY: str
     SUPABASE_SERVICE_ROLE_KEY: str
-    SUPABASE_JWT_SECRET: str
+    SUPABASE_JWT_SECRET: Optional[str] = None
+    SUPABASE_JWKS_URL: Optional[str] = None
     
     # Redis configuration
     REDIS_HOST: Optional[str] = "localhost"
@@ -609,6 +610,10 @@ class Configuration:
         max_parallel_runs_env = os.getenv("MAX_PARALLEL_AGENT_RUNS")
         if max_parallel_runs_env is not None:
             self._MAX_PARALLEL_AGENT_RUNS_ENV = max_parallel_runs_env
+
+        # Default JWKS URL derived from SUPABASE_URL if not explicitly set
+        if not self.SUPABASE_JWKS_URL and self.SUPABASE_URL:
+            self.SUPABASE_JWKS_URL = f"{self.SUPABASE_URL.rstrip('/')}/auth/v1/.well-known/jwks.json"
         
         # Custom handling for frontend URL
         frontend_url_env = os.getenv("FRONTEND_URL")
